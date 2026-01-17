@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RunnerStats Web</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* スクロールバーを少しおしゃれに */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1f2937; }
+        ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
+    </style>
+</head>
+<body class="bg-gray-900 text-white font-sans antialiased pb-10">
+
+    <div class="bg-blue-600 p-4 shadow-lg sticky top-0 z-40 flex justify-between items-center">
+        <h1 class="text-xl font-bold">RunnerStats (Beta)</h1>
+        <button onclick="toggleMenu()" class="text-white focus:outline-none p-2">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+            </svg>
+        </button>
+    </div>
+
+    <div id="menuOverlay" class="hidden fixed inset-0 bg-gray-900/95 z-50 overflow-y-auto backdrop-blur-sm transition-opacity duration-300">
+        <div class="p-6 max-w-md mx-auto">
+            <div class="flex justify-end mb-4">
+                <button onclick="toggleMenu()" class="text-gray-300 hover:text-white flex items-center gap-2 bg-gray-800 px-4 py-2 rounded-full shadow">
+                    <span>閉じる</span>
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="prose prose-invert prose-sm">
+                <h2 class="text-2xl font-bold text-blue-400 border-b border-gray-700 pb-2 mb-4">📖 アプリの使い方</h2>
+
+                <h3 class="text-lg font-bold text-white mt-6">1. データの入力基準</h3>
+                <ul class="list-disc pl-5 space-y-2 text-gray-300">
+                    <li>
+                        <strong class="text-blue-300">VO2Max:</strong> Apple WatchやGarminの推定値を入力。市民ランナー平均は40-50。
+                    </li>
+                    <li>
+                        <strong class="text-blue-300">LT値:</strong> 直近の5km全力走のタイムを入力。
+                    </li>
+                    <li>
+                        <strong class="text-blue-300">エコノミー:</strong> 1分間の歩数（ピッチ/spm）。180前後が理想的。
+                    </li>
+                    <li>
+                        <strong class="text-blue-300">筋持久力:</strong> 過去3ヶ月の「最長走行距離」を入力。
+                    </li>
+                    <li>
+                        <strong class="text-blue-300">スプリント:</strong> 最高速度のキレをスライダーで感覚入力。
+                    </li>
+                    <li>
+                        <strong class="text-blue-300">メンタル:</strong> 月間走行距離を入力。走った距離は裏切らない。
+                    </li>
+                </ul>
+
+                <h3 class="text-lg font-bold text-white mt-6">2. グラフの見方と対策</h3>
+                <div class="bg-gray-800 p-4 rounded-lg space-y-3 mt-2">
+                    <div>
+                        <span class="text-yellow-400 font-bold">右側が凹んでいる</span>
+                        <p class="text-xs text-gray-400">スタミナはあるがスピード不足。インターバル走やペース走がおすすめ。</p>
+                    </div>
+                    <div>
+                        <span class="text-green-400 font-bold">下側が凹んでいる</span>
+                        <p class="text-xs text-gray-400">30kmの壁タイプ。週末に長い距離（LSD）をゆっくり走りましょう。</p>
+                    </div>
+                    <div>
+                        <span class="text-pink-400 font-bold">全体的に小さい</span>
+                        <p class="text-xs text-gray-400">伸び代しかありません！まずはジョグの頻度を増やしましょう。</p>
+                    </div>
+                </div>
+
+                <div class="mt-8 pt-6 border-t border-gray-700 text-center">
+                    <p class="text-xs text-gray-500">RunnerStats Beta v1.1</p>
+                    <button onclick="toggleMenu()" class="mt-4 bg-blue-600 text-white px-6 py-2 rounded-lg font-bold w-full">理解しました！</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-md mx-auto p-4">
+        
+        <div class="bg-gray-800 rounded-xl shadow-xl p-4 mb-6 border border-gray-700">
+            <h2 class="text-gray-400 text-sm mb-2 text-center">現在のステータス</h2>
+            <div class="relative h-64 w-full">
+                <canvas id="radarChart"></canvas>
+            </div>
+            <div class="mt-4 text-center">
+                <span class="text-2xl font-bold text-blue-400" id="totalScore">0</span>
+                <span class="text-xs text-gray-500"> / 600 Point</span>
+            </div>
+        </div>
+
+        <div class="bg-gray-800 rounded-xl shadow-xl p-6 space-y-6 border border-gray-700">
+            <div class="flex justify-between items-center mb-2">
+                <h3 class="font-bold text-lg">データ入力</h3>
+                <button onclick="resetData()" class="text-xs text-red-400 border border-red-400 px-2 py-1 rounded hover:bg-red-400 hover:text-white transition">リセット</button>
+            </div>
+            <p class="text-xs text-gray-400 mb-4">STRAVAやガーミンの数値を入力して更新ボタンを押してください。</p>
+
+            <div>
+                <label class="block text-sm font-medium text-blue-300 mb-1">1. VO2Max (エンジン)</label>
+                <div class="flex items-center gap-2">
+                    <input type="number" id="inputVo2max" class="w-full bg-gray-700 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="例: 55">
+                    <span class="text-sm text-gray-400 w-12">ml/kg</span>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-blue-300 mb-1">2. LT値 (スピード持久力)</label>
+                <div class="flex gap-2">
+                    <input type="number" id="inputLtMin" class="w-1/2 bg-gray-700 rounded px-3 py-2 text-white" placeholder="分 (20)">
+                    <input type="number" id="inputLtSec" class="w-1/2 bg-gray-700 rounded px-3 py-2 text-white" placeholder="秒 (30)">
+                </div>
+                <p class="text-xs text-gray-500 mt-1">※5km走のタイム</p>
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-blue-300 mb-1">3. エコノミー (平均ピッチ)</label>
+                <div class="flex items-center gap-2">
+                    <input type="number" id="inputSpm" class="w-full bg-gray-700 rounded px-3 py-2 text-white" placeholder="例: 180">
+                    <span class="text-sm text-gray-400 w-12">spm</span>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-blue-300 mb-1">4. 筋持久力 (最長走行距離)</label>
+                <div class="flex items-center gap-2">
+                    <input type="number" id="inputLongDist" class="w-full bg-gray-700 rounded px-3 py-2 text-white" placeholder="例: 20">
+                    <span class="text-sm text-gray-400 w-12">km</span>
+                </div>
+                <p class="text-xs text-gray-500 mt-1">※過去3ヶ月の最長距離</p>
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-blue-300 mb-1">5. スプリント (最高速度)</label>
+                <div class="flex items-center gap-2 mb-2">
+                    <input type="range" id="inputSprintSlider" min="1" max="100" class="w-full h-2 bg-gray-600 rounded-lg appearance-none cursor-pointer">
+                </div>
+                <p class="text-xs text-right text-gray-400">感覚値: <span id="sprintValDisplay" class="text-blue-400 font-bold">50</span> / 100</p>
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-blue-300 mb-1">6. メンタル (月間走行距離)</label>
+                <div class="flex items-center gap-2">
+                    <input type="number" id="inputMonthDist" class="w-full bg-gray-700 rounded px-3 py-2 text-white" placeholder="例: 150">
+                    <span class="text-sm text-gray-400 w-12">km</span>
+                </div>
+            </div>
+
+            <button onclick="saveAndDraw()" class="w-full bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-bold py-3 rounded-lg shadow-lg active:scale-95 transition transform">
+                ステータスを更新する
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // メニューの開閉
+        function toggleMenu() {
+            const menu = document.getElementById('menuOverlay');
+            if (menu.classList.contains('hidden')) {
+                menu.classList.remove('hidden');
+                document.body.style.overflow = 'hidden'; // 背景スクロール禁止
+            } else {
+                menu.classList.add('hidden');
+                document.body.style.overflow = ''; // 解除
+            }
+        }
+
+        // スライダー数値表示の同期
+        document.getElementById('inputSprintSlider').addEventListener('input', function(e) {
+            document.getElementById('sprintValDisplay').innerText = e.target.value;
+        });
+
+        // チャートの初期設定
+        const ctx = document.getElementById('radarChart').getContext('2d');
+        let myRadarChart = new Chart(ctx, {
+            type: 'radar',
+            data: {
+                labels: ['VO2Max', 'LT値', 'エコノミー', '筋持久力', 'スプリント', 'メンタル'],
+                datasets: [{
+                    label: 'ステータス',
+                    data: [10, 10, 10, 10, 10, 10], 
+                    backgroundColor: 'rgba(59, 130, 246, 0.5)',
+                    borderColor: 'rgba(59, 130, 246, 1)',
+                    borderWidth: 2,
+                    pointBackgroundColor: 'white',
+                    pointBorderColor: '#fff',
+                    pointHoverBackgroundColor: '#fff',
+                    pointHoverBorderColor: 'rgba(59, 130, 246, 1)'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    r: {
+                        angleLines: { color: 'rgba(255, 255, 255, 0.1)' },
+                        grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                        pointLabels: { 
+                            color: '#9ca3af', 
+                            font: { size: 11, family: 'sans-serif' } 
+                        },
+                        suggestedMin: 0,
+                        suggestedMax: 100,
+                        ticks: { display: false, stepSize: 20, backdropColor: 'transparent' }
+                    }
+                },
+                plugins: { legend: { display: false } }
+            }
+        });
+
+        window.onload = function() { loadData(); };
+
+        function saveAndDraw() {
+            const rawVo2 = Number(document.getElementById('inputVo2max').value) || 30;
+            const ltMin = Number(document.getElementById('inputLtMin').value) || 30;
+            const ltSec = Number(document.getElementById('inputLtSec').value) || 0;
+            const spm = Number(document.getElementById('inputSpm').value) || 150;
+            const longDist = Number(document.getElementById('inputLongDist').value) || 5;
+            const sprintScore = Number(document.getElementById('inputSprintSlider').value) || 50;
+            const monthDist = Number(document.getElementById('inputMonthDist').value) || 0;
+
+            // 計算ロジック
+            let s1 = (rawVo2 - 30) * 2.5; 
+            const totalSec = (ltMin * 60) + ltSec;
+            let s2 = 100 - ((totalSec - 900) / 12);
+            let s3 = (spm - 150) * 2.5;
+            let s4 = (longDist - 5) * 2.7;
+            let s5 = sprintScore;
+            let s6 = (monthDist / 200) * 100; // 月間200kmで満点に変更
+
+            const scores = [s1, s2, s3, s4, s5, s6].map(s => Math.max(0, Math.min(100, Math.round(s))));
+
+            myRadarChart.data.datasets[0].data = scores;
+            myRadarChart.update();
+
+            const total = scores.reduce((a, b) => a + b, 0);
+            document.getElementById('totalScore').innerText = total;
+
+            const saveData = {
+                raw: { rawVo2, ltMin, ltSec, spm, longDist, sprintScore, monthDist },
+                scores: scores
+            };
+            localStorage.setItem('runnerStatsData', JSON.stringify(saveData));
+            
+            // 少しスクロールしてグラフを見せる
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            alert('ステータスを更新しました！');
+        }
+
+        function loadData() {
+            const saved = localStorage.getItem('runnerStatsData');
+            if (saved) {
+                const data = JSON.parse(saved);
+                document.getElementById('inputVo2max').value = data.raw.rawVo2;
+                document.getElementById('inputLtMin').value = data.raw.ltMin;
+                document.getElementById('inputLtSec').value = data.raw.ltSec;
+                document.getElementById('inputSpm').value = data.raw.spm;
+                document.getElementById('inputLongDist').value = data.raw.longDist;
+                document.getElementById('inputSprintSlider').value = data.raw.sprintScore;
+                document.getElementById('sprintValDisplay').innerText = data.raw.sprintScore;
+                document.getElementById('inputMonthDist').value = data.raw.monthDist;
+
+                myRadarChart.data.datasets[0].data = data.scores;
+                myRadarChart.update();
+                
+                const total = data.scores.reduce((a, b) => a + b, 0);
+                document.getElementById('totalScore').innerText = total;
+            }
+        }
+
+        function resetData() {
+            if(confirm('データをリセットしますか？')) {
+                localStorage.removeItem('runnerStatsData');
+                location.reload();
+            }
+        }
+    </script>
+</body>
+</html>
